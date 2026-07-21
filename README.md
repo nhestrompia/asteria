@@ -13,6 +13,8 @@ npm run dev
 
 Open `http://localhost:5173`. The repository includes demonstration Fink fixtures, so the complete and ambiguous flows work without external credentials.
 
+The candidate queue is not a live Fink feed yet: `GET /api/candidates` reads the versioned files in `data/fixtures/`. See the [publication gates](docs/PUBLISH_CHECKLIST.md) before treating the application as a release candidate.
+
 Optional live integrations use `ADS_API_TOKEN` and `OPENAI_API_KEY`. Set `DOSSIER_OPENAI_MODEL` to choose the narrative model. Credentials remain in the FastAPI process.
 
 For the packaged single-URL mode, build the web application and let FastAPI serve it:
