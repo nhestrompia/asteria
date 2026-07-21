@@ -1,0 +1,23 @@
+{
+  "schema_version": "1",
+  "candidate": {
+    "source_id": "ZTF23demo003",
+    "ra_deg": 44.108300,
+    "dec_deg": 18.774200,
+    "observed_at": "2023-09-17T04:10:00Z",
+    "positional_uncertainty_arcsec": 0.4,
+    "anomaly_score": 0.913,
+    "classifications": [],
+    "metadata": {"fixture": true, "survey": "ZTF"}
+  },
+  "counterparts": [],
+  "papers": [],
+  "source_failures": [
+    {
+      "source": "ADS",
+      "stage": "literature",
+      "message": "Cached fixture simulates an unavailable literature source.",
+      "retryable": true
+    }
+  ]
+}

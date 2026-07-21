@@ -1,0 +1,76 @@
+{
+  "schema_version": "1",
+  "candidate": {
+    "source_id": "ZTF23demo001",
+    "ra_deg": 150.116321,
+    "dec_deg": 2.205830,
+    "observed_at": "2023-07-12T22:14:00Z",
+    "positional_uncertainty_arcsec": 0.35,
+    "anomaly_score": 0.982,
+    "classifications": ["Unknown"],
+    "photometry": {"latest_magpsf": 18.42, "filter": "r"},
+    "metadata": {"fixture": true, "survey": "ZTF"}
+  },
+  "counterparts": [
+    {
+      "id": "counterpart:gaia-5853498713190525696",
+      "identifier": "Gaia DR3 5853498713190525696",
+      "catalogs": ["Gaia DR3", "SIMBAD"],
+      "ra_deg": 150.116416,
+      "dec_deg": 2.205812,
+      "reference_epoch": 2016.0,
+      "pmra_mas_per_year": -2.1,
+      "pmdec_mas_per_year": 1.2,
+      "positional_uncertainty_arcsec": 0.02,
+      "classification": "star",
+      "classifications": ["star"],
+      "identifiers": ["Gaia DR3 5853498713190525696", "2MASS J10002794+0212209"],
+      "measurements": {
+        "parallax_mas": 0.78,
+        "pmra_mas_per_year": -2.1,
+        "pmdec_mas_per_year": 1.2,
+        "phot_g_mean_mag": 18.11,
+        "bp_rp": 0.84,
+        "ruwe": 1.06
+      }
+    },
+    {
+      "id": "counterpart:gaia-background",
+      "identifier": "Gaia DR3 5853498713190999999",
+      "catalogs": ["Gaia DR3"],
+      "ra_deg": 150.119400,
+      "dec_deg": 2.209000,
+      "reference_epoch": 2016.0,
+      "pmra_mas_per_year": 0.1,
+      "pmdec_mas_per_year": -0.1,
+      "positional_uncertainty_arcsec": 0.04,
+      "classification": "star",
+      "classifications": ["star"],
+      "measurements": {"phot_g_mean_mag": 20.42}
+    }
+  ],
+  "papers": [
+    {
+      "id": "paper:ads:2021MNRAS.501.1234A",
+      "bibcode": "2021MNRAS.501.1234A",
+      "title": "Optical variability in faint Galactic sources",
+      "authors": ["Aster, N.", "Bell, R."],
+      "year": 2021,
+      "abstract": "We report optical variability measurements for faint Galactic sources selected with Gaia astrometry.",
+      "citation_count": 14,
+      "relevance_score": 5.0,
+      "relevance_reasons": ["SIMBAD bibliography", "Gaia identifier context"]
+    },
+    {
+      "id": "paper:ads:2019AJ....158..120C",
+      "bibcode": "2019AJ....158..120C",
+      "title": "Cross-matching transient surveys with Gaia",
+      "authors": ["Chen, L."],
+      "year": 2019,
+      "abstract": "We describe deterministic positional cross-matching for optical transient surveys.",
+      "citation_count": 31,
+      "relevance_score": 3.0,
+      "relevance_reasons": ["classification topic"]
+    }
+  ]
+}

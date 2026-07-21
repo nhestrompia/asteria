@@ -1,0 +1,14 @@
+{
+  "name": "research-dossier-workspace",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c yellow,blue \"uv run uvicorn apps.api.main:app --reload --port 8000\" \"npm --prefix apps/web run dev\"",
+    "build": "npm --prefix apps/web run build",
+    "test": "npm --prefix apps/web run test",
+    "test:e2e": "npm --prefix apps/web run test:e2e",
+    "generate:api": "uv run python scripts/export_openapi.py && npm --prefix apps/web run generate:api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0"
+  }
+}

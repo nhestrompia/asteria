@@ -1,0 +1,42 @@
+{
+  "schema_version": "1",
+  "candidate": {
+    "source_id": "ZTF23demo002",
+    "ra_deg": 210.500000,
+    "dec_deg": -12.250000,
+    "observed_at": "2023-08-03T01:35:00Z",
+    "positional_uncertainty_arcsec": 0.5,
+    "anomaly_score": 0.941,
+    "classifications": ["Unknown"],
+    "metadata": {"fixture": true, "survey": "ZTF"}
+  },
+  "counterparts": [
+    {
+      "id": "counterpart:ambiguous-a",
+      "identifier": "Gaia DR3 6110000000000000001",
+      "catalogs": ["Gaia DR3"],
+      "ra_deg": 210.500120,
+      "dec_deg": -12.249930,
+      "reference_epoch": 2016.0,
+      "pmra_mas_per_year": 0.2,
+      "pmdec_mas_per_year": -0.3,
+      "positional_uncertainty_arcsec": 0.03,
+      "classification": "star",
+      "classifications": ["star"],
+      "measurements": {"phot_g_mean_mag": 19.02}
+    },
+    {
+      "id": "counterpart:ambiguous-b",
+      "identifier": "SIMBAD J140200.0-121500",
+      "catalogs": ["SIMBAD"],
+      "ra_deg": 210.499860,
+      "dec_deg": -12.250080,
+      "positional_uncertainty_arcsec": 0.4,
+      "classification": "galaxy",
+      "classifications": ["galaxy"],
+      "identifiers": ["WISEA J140159.96-121500.3"],
+      "measurements": {"object_type": "Galaxy"}
+    }
+  ],
+  "papers": []
+}
