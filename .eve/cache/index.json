@@ -1,16 +1,17 @@
 {
   "id": "astronomy",
   "root": "/Users/nhestrompia/Documents/astronomy",
-  "snapshotCount": 1,
-  "commitCount": 1,
-  "decisionCount": 4,
-  "riskCount": 2,
-  "artifactCount": 1,
-  "latestAt": "2026-07-21T18:12:33Z",
-  "latestSnapshot": "snap_6e38f67f943e5ab2",
-  "latestTitle": "Implement local-first Research Dossier V1",
+  "snapshotCount": 2,
+  "commitCount": 2,
+  "decisionCount": 7,
+  "riskCount": 4,
+  "artifactCount": 5,
+  "latestAt": "2026-07-21T18:46:09Z",
+  "latestSnapshot": "snap_9ea7e5f527126879",
+  "latestTitle": "Visual scientific workbench redesign",
   "branch": "main",
-  "head": "54478d2197818726a8cef5b31ea4ee1e0a7d38ed",
+  "head": "2e57c308a22619c884d2021126c3e42e8e913c31",
   "dirty": true,
-  "latestGitState": "54478d2197818726a8cef5b31ea4ee1e0a7d38ed"
+  "remoteUrl": "https://github.com/nhestrompia/asteria",
+  "latestGitState": "2e57c308a22619c884d2021126c3e42e8e913c31"
 }
