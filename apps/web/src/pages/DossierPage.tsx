@@ -1,23 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronRight, Download, RefreshCw } from "lucide-react";
-import type { ReactNode } from "react";
+import { AlertTriangle, Check, Download, RefreshCw, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { api, type EvidenceRecord } from "../api";
 import { CounterpartField } from "../components/CounterpartField";
 import { EvidenceInspector } from "../components/EvidenceInspector";
-import { StatusBadge } from "../components/StatusBadge";
+import { LightCurve } from "../components/LightCurve";
 
 const ACTIVE = new Set(["queued", "running"]);
-const SECTIONS = ["observation", "summary", "counterparts", "catalog-evidence", "literature", "findings", "feedback", "open-questions", "follow-up"];
 
-function fmt(value?: number | null, digits = 3) { return value == null ? "—" : value.toFixed(digits); }
-function countLabel(value: number, singular: string) { return `${value} ${singular}${value === 1 ? "" : "s"}`; }
-
-function DossierFold({ id, number, title, count, open, children }: { id: string; number: string; title: string; count?: string; open?: boolean; children: ReactNode }) {
-  return <details id={id} className="document-fold" open={open}><summary><span className="section-number">{number}</span><span className="document-fold__title">{title}</span>{count && <span className="document-fold__count">{count}</span>}<ChevronDown aria-hidden="true" /></summary><div className="document-fold__body">{children}</div></details>;
-}
+function fmt(value?: number | null, digits = 2) { return value == null ? "—" : value.toFixed(digits); }
+function utc(value?: string) { return value ? new Date(value).toISOString().replace("T", " ").slice(0, 19) : "time unavailable"; }
+function verdict(status: string) { return status === "complete" ? "Supported" : status === "failed" ? "Contradicted" : "Unresolved"; }
 
 export function DossierPage() {
   const { id = "" } = useParams();
@@ -25,83 +20,93 @@ export function DossierPage() {
   const queryClient = useQueryClient();
   const [selectedEvidence, setSelectedEvidence] = useState<EvidenceRecord>();
   const [pendingResolution, setPendingResolution] = useState<string>();
+  const [evidenceSearch, setEvidenceSearch] = useState("");
   const query = useQuery({
     queryKey: ["investigation", id],
     queryFn: () => api.investigation(id),
     refetchInterval: (state) => ACTIVE.has(state.state.data?.status ?? "") ? 800 : false,
   });
-  const feedbackHistory = useQuery({
-    queryKey: ["feedback-history", id],
-    queryFn: () => api.feedbackHistory(id),
-    enabled: Boolean(id),
-  });
+  const feedbackHistory = useQuery({ queryKey: ["feedback-history", id], queryFn: () => api.feedbackHistory(id), enabled: Boolean(id) });
   const resolve = useMutation({ mutationFn: (counterpartId: string) => api.resolve(id, counterpartId), onSuccess: (child) => navigate(`/investigations/${encodeURIComponent(child.id)}`) });
   const retry = useMutation({ mutationFn: () => api.retry(id), onSuccess: (child) => navigate(`/investigations/${encodeURIComponent(child.id)}`) });
   const feedback = useMutation({ mutationFn: ({ target, judgment }: { target: string; judgment: string }) => api.feedback(id, target, judgment), onSuccess: () => queryClient.invalidateQueries({ queryKey: ["feedback-history", id] }) });
   const evidenceMap = useMemo(() => new Map((query.data?.evidence ?? []).map((item) => [item.id, item])), [query.data]);
+  const evidenceNumbers = useMemo(() => new Map((query.data?.evidence ?? []).map((item, index) => [item.id, index + 1])), [query.data]);
 
-  if (query.isLoading) return <main id="main-content" className="dossier-loading"><p className="eyebrow">Opening investigation</p><div className="loading-lines"><span /><span /><span /><span /></div></main>;
-  if (query.isError || !query.data) return <main id="main-content" className="fatal-state"><AlertTriangle aria-hidden="true" /><h1>Investigation unavailable</h1><p>{query.error?.message ?? "This record could not be loaded."}</p><Link to="/">Return to the ledger</Link></main>;
+  if (query.isLoading) return <main id="main-content" className="asteria-page terminal-loading-page"><p>OPENING INVESTIGATION</p><span>Reading immutable evidence record…</span></main>;
+  if (query.isError || !query.data) return <main id="main-content" className="asteria-page fatal-state"><AlertTriangle aria-hidden="true" /><h1>Investigation unavailable</h1><p>{query.error?.message ?? "This record could not be loaded."}</p><Link to="/">Return to general findings</Link></main>;
+
   const item = query.data;
   const candidate = item.candidate;
   const artifacts = item.artifacts ?? [];
   const stages = item.stages ?? [];
   const sourceFailures = item.source_failures ?? [];
   const evidenceRecords = item.evidence ?? [];
+  const visibleEvidence = evidenceRecords.filter((record) => `${record.title} ${record.source} ${record.kind}`.toLowerCase().includes(evidenceSearch.toLowerCase()));
   const papers = item.papers ?? [];
   const findings = item.findings ?? [];
+  const statusVerdict = verdict(item.status);
 
   const openEvidence = (ref: string) => {
     const evidence = evidenceMap.get(ref);
     if (evidence) setSelectedEvidence(evidence);
   };
-  const citationMarkers = (refs: string[]) => <span className="citations">{refs.map((ref, index) => { const evidence = evidenceMap.get(ref); return evidence ? <button key={ref} type="button" onClick={() => openEvidence(ref)} aria-label={`Open evidence ${evidence.title}`}>{index + 1}</button> : <span key={ref} className="citation-missing" title={`Unavailable reference: ${ref}`}>!</span>; })}</span>;
+  const citationMarkers = (refs: string[]) => <span className="citations">{refs.map((ref) => {
+    const evidence = evidenceMap.get(ref);
+    const number = evidenceNumbers.get(ref);
+    return evidence ? <button key={ref} type="button" onClick={() => openEvidence(ref)} aria-label={`Open evidence ${evidence.title}`}>[{number}]</button> : <span key={ref} className="citation-missing" title={`Unavailable reference: ${ref}`}>[!]</span>;
+  })}</span>;
 
   return (
-    <main id="main-content" className="dossier-page">
-      <header className="dossier-header">
-        <div className="dossier-header__identity"><Link to="/" className="icon-button" aria-label="Back to investigations"><ArrowLeft aria-hidden="true" /></Link><div><p className="eyebrow">Investigation · revision {item.revision}</p><h1>{item.candidate_id}</h1></div></div>
-        <div className="dossier-header__actions"><StatusBadge status={item.status} />{["failed", "interrupted"].includes(item.status) && <button className="secondary-button" type="button" onClick={() => retry.mutate()}><RefreshCw aria-hidden="true" />Retry</button>}{artifacts.length > 0 && <a className="secondary-button" href={`/api/investigations/${encodeURIComponent(item.id)}/export?format=markdown`}><Download aria-hidden="true" />Export</a>}</div>
+    <main id="main-content" className="asteria-page dossier-page">
+      <header className="page-heading dossier-title">
+        <div><h1>{item.candidate_id}</h1><p>{candidate ? `${utc(candidate.observed_at)} UTC · discovered by ${String(candidate.metadata?.survey ?? "Fink")}` : "Candidate record unavailable"}</p><p><span className={`verdict verdict--${statusVerdict.toLowerCase()}`}>{statusVerdict}</span> · novelty {candidate?.anomaly_score?.toFixed(2) ?? "—"} · revision {item.revision}</p></div>
+        <div className="dossier-actions">{["failed", "interrupted"].includes(item.status) && <button type="button" onClick={() => retry.mutate()}><RefreshCw aria-hidden="true" /> Retry</button>}{artifacts.length > 0 && <a href={`/api/investigations/${encodeURIComponent(item.id)}/export?format=markdown`}><Download aria-hidden="true" /> Export dossier</a>}<Link to="/">All findings</Link></div>
       </header>
 
-      {ACTIVE.has(item.status) && <section className="run-progress" aria-live="polite"><div><p className="eyebrow">Pipeline active</p><h2>Gathering the evidence trail</h2></div><ol>{stages.map((stage) => <li key={stage.id} className={`stage stage--${stage.status}`}><span>{stage.status === "complete" ? <Check aria-hidden="true" /> : stage.name.slice(0, 2).toUpperCase()}</span><div><strong>{stage.label}</strong><small>{stage.detail ?? stage.status}</small></div></li>)}</ol></section>}
+      {ACTIVE.has(item.status) && <section className="pipeline-strip" aria-live="polite"><p>PIPELINE ACTIVE</p><ol>{stages.map((stage) => <li key={stage.id} className={`stage--${stage.status}`}><span>{stage.status === "complete" ? <Check aria-hidden="true" /> : stage.name.slice(0, 2).toUpperCase()}</span><strong>{stage.label}</strong><small>{stage.detail ?? stage.status}</small></li>)}</ol></section>}
+      {sourceFailures.length > 0 && <section className="source-failure"><AlertTriangle aria-hidden="true" /><div><strong>Source coverage is incomplete</strong>{sourceFailures.map((failure) => <p key={`${failure.source}-${failure.stage}`}>{failure.source} · {failure.message}</p>)}</div></section>}
 
-      {sourceFailures.length > 0 && <section className="source-failure" aria-labelledby="source-failure-heading"><AlertTriangle aria-hidden="true" /><div><h2 id="source-failure-heading">Source coverage is incomplete</h2>{sourceFailures.map((failure) => <p key={`${failure.source}-${failure.stage}`}><strong>{failure.source}</strong> — {failure.message}</p>)}</div></section>}
+      {item.dossier && candidate && <article className="asteria-dossier">
+        <section id="finder-chart" className="dossier-section dossier-section--visual">
+          <CounterpartField candidate={candidate} matches={item.resolution?.matches ?? []} selectedId={item.resolution?.selected_id} />
+          <dl className="coordinate-register"><div><dt>RA (ICRS)</dt><dd>{candidate.ra_deg.toFixed(6)}°</dd></div><div><dt>DEC (ICRS)</dt><dd>{candidate.dec_deg.toFixed(6)}°</dd></div><div><dt>Position σ</dt><dd>{fmt(candidate.positional_uncertainty_arcsec)}″</dd></div><div><dt>Acquisition</dt><dd>30″ radius</dd></div></dl>
+          {(item.resolution?.matches.length ?? 0) > 0 && <div className="counterpart-register">
+            <div className="section-kicker"><h3>Counterpart hypotheses</h3><span>{item.resolution?.status}</span></div>
+            {item.resolution?.status === "ambiguous" && <div className="ambiguity-note"><AlertTriangle aria-hidden="true" /><p><strong>Human resolution required</strong> — downstream conclusions remain paused until a viable counterpart is explicitly confirmed.</p></div>}
+            <div className="terminal-table-scroll"><table className="counterpart-table"><thead><tr><th>Identifier</th><th>Catalog</th><th>Separation</th><th>Acceptance</th><th>Nature</th><th>Judgment</th></tr></thead><tbody>{item.resolution?.matches.map((match) => <tr key={match.id} className={match.id === item.resolution?.selected_id ? "is-selected" : ""}><td data-label="Identifier">{match.identifier}<small>{match.viable ? "Viable" : "Outside threshold"}</small></td><td data-label="Catalog">{match.catalogs.join(" + ")}</td><td data-label="Separation" className="numeric">{fmt(match.separation_arcsec)}″</td><td data-label="Acceptance" className="numeric">{fmt(match.acceptance_radius_arcsec)}″</td><td data-label="Nature">{match.classification ?? "Unknown"}</td><td data-label="Judgment"><div className="judgment-actions"><button type="button" onClick={() => feedback.mutate({ target: match.id, judgment: "support" })}>Support</button><button type="button" onClick={() => feedback.mutate({ target: match.id, judgment: "reject" })}>Reject</button><button type="button" onClick={() => feedback.mutate({ target: match.id, judgment: "uncertain" })}>Uncertain</button></div>{item.resolution?.status === "ambiguous" && match.viable && (pendingResolution === match.id ? <div className="inline-confirm"><span>Create a new revision with this match?</span><button type="button" onClick={() => resolve.mutate(match.id)}>Confirm selection</button><button type="button" onClick={() => setPendingResolution(undefined)}>Cancel</button></div> : <button className="select-counterpart" type="button" onClick={() => setPendingResolution(match.id)}>Select counterpart</button>)}</td></tr>)}</tbody></table></div>
+          </div>}
+          {item.resolution?.matches.length === 0 && <p className="terminal-empty">No viable catalog counterpart was found inside the acquisition radius.</p>}
+        </section>
 
-      {item.dossier && candidate && <div className="workbench-layout">
-        <nav className="dossier-outline" aria-label="Dossier sections"><p className="eyebrow">Contents</p>{SECTIONS.map((section, index) => <a key={section} href={`#${section}`}><span>{String(index + 1).padStart(2, "0")}</span>{section.replace("-", " ")}</a>)}</nav>
+        <section id="light-curve" className="dossier-section dossier-section--visual"><LightCurve candidate={candidate} /></section>
 
-        <article className="dossier-document">
-          <section id="observation" className="observation-plate">
-            <CounterpartField candidate={candidate} matches={item.resolution?.matches ?? []} selectedId={item.resolution?.selected_id} />
-            <div className="observation-plate__record">
-              <div><p className="eyebrow">Candidate record</p><h2>{candidate.source_id}</h2><p className="observation-plate__date">Observed {new Date(candidate.observed_at).toLocaleString()}</p></div>
-              <dl className="observation-measurements"><div><dt>Right ascension</dt><dd>{candidate.ra_deg.toFixed(6)}°</dd></div><div><dt>Declination</dt><dd>{candidate.dec_deg.toFixed(6)}°</dd></div><div><dt>Anomaly</dt><dd>{fmt(candidate.anomaly_score)}</dd></div><div><dt>Matches</dt><dd>{item.resolution?.matches.length ?? 0}</dd></div></dl>
-              <p className="observation-plate__caption">Positions are plotted at the alert epoch when proper-motion data are available. East is left by astronomical convention.</p>
-            </div>
-          </section>
+        <section id="findings" className="dossier-section findings-prose" aria-labelledby="findings-heading">
+          <h2 id="findings-heading">Findings</h2>
+          <div className="findings-narrative">{item.dossier.summary.map((sentence) => <p id={sentence.id} key={sentence.id}>{sentence.text}{citationMarkers(sentence.evidence_refs)}</p>)}</div>
+          {(item.dossier.suggested_followup?.length ?? 0) > 0 && <div className="follow-up"><em>Recommended follow-up:</em><div>{item.dossier.suggested_followup?.map((suggestion) => <p id={suggestion.id} key={suggestion.id}>{suggestion.text}{citationMarkers(suggestion.evidence_refs)}</p>)}</div></div>}
+          {findings.length > 0 && <div className="rule-findings">{findings.map((finding) => <article key={finding.id}><span className={`finding-severity finding-severity--${finding.severity}`}>{finding.severity}</span><h3>{finding.title}</h3><p>{finding.explanation}{citationMarkers(finding.evidence_refs)}</p><div className="judgment-actions"><button type="button" onClick={() => feedback.mutate({ target: finding.id, judgment: "support" })}>Support</button><button type="button" onClick={() => feedback.mutate({ target: finding.id, judgment: "reject" })}>Reject</button><button type="button" onClick={() => feedback.mutate({ target: finding.id, judgment: "uncertain" })}>Uncertain</button></div></article>)}</div>}
+          {(item.dossier.open_questions?.length ?? 0) > 0 && <details className="open-questions"><summary>Open questions ({item.dossier.open_questions?.length})</summary><ol>{item.dossier.open_questions?.map((question) => <li id={question.id} key={question.id}>{question.text}{citationMarkers(question.evidence_refs)}</li>)}</ol></details>}
+        </section>
 
-          <section id="summary" className="document-section document-section--lead"><p className="eyebrow">02 · Evidence-backed brief</p><h2>Summary</h2>{item.dossier.summary.map((sentence) => <p id={sentence.id} className="claim" key={sentence.id}>{sentence.text}{citationMarkers(sentence.evidence_refs)}</p>)}</section>
+        <section id="evidence-ledger" className="dossier-section evidence-ledger" aria-labelledby="evidence-ledger-heading">
+          <div className="section-kicker"><h2 id="evidence-ledger-heading">Evidence ledger</h2><label className="ledger-search"><Search aria-hidden="true" /><span className="sr-only">Search evidence ledger</span><input value={evidenceSearch} onChange={(event) => setEvidenceSearch(event.target.value)} placeholder="Search ledger" /></label></div>
+          <div className="terminal-table-scroll"><table><thead><tr><th>Time (UTC)</th><th>Event</th><th>Details</th><th>Verdict</th></tr></thead><tbody>{visibleEvidence.map((record) => {
+            const associatedFinding = findings.find((finding) => finding.id === record.id);
+            const recordVerdict = associatedFinding && associatedFinding.severity !== "info" ? "Unresolved" : "Supported";
+            return <tr key={record.id}><td data-label="Time">{utc(record.retrieved_at)}</td><td data-label="Event"><button type="button" onClick={() => setSelectedEvidence(record)} aria-label={`Open evidence ${record.title}`}>{record.title}</button></td><td data-label="Details">{record.source} · {record.release ?? "release not supplied"}{record.unit ? ` · ${record.unit}` : ""}</td><td data-label="Verdict"><span className={`verdict verdict--${recordVerdict.toLowerCase()}`}>{recordVerdict}</span></td></tr>;
+          })}</tbody></table></div>
+          {visibleEvidence.length === 0 && <p className="terminal-empty">No evidence records match this search.</p>}
+          {(feedbackHistory.data?.length ?? 0) > 0 && <details className="feedback-register"><summary>Local feedback history ({feedbackHistory.data?.length})</summary><ol>{feedbackHistory.data?.map((entry) => <li key={entry.id}><strong>{entry.judgment}</strong><span>{entry.target_id}</span><time dateTime={entry.created_at}>{utc(entry.created_at)}</time>{entry.note && <p>{entry.note}</p>}</li>)}</ol></details>}
+        </section>
 
-          <section id="counterparts" className="document-section"><p className="section-number">03</p><div className="section-title-row"><h2>Counterparts</h2>{item.resolution && <span className="resolution-label">{item.resolution.status}</span>}</div>
-            {item.resolution?.status === "ambiguous" && <div className="ambiguity-note"><AlertTriangle aria-hidden="true" /><div><strong>Human resolution required</strong><p>Object-specific conclusions are paused. Compare the viable hypotheses before selecting one.</p></div></div>}
-            {item.resolution?.matches.length === 0 && <p className="document-empty">No viable catalog counterpart was found in the acquisition radius.</p>}
-            {(item.resolution?.matches.length ?? 0) > 0 && <div className="table-scroll"><table className="data-table counterpart-table"><thead><tr><th>Identifier</th><th>Catalog</th><th>Separation</th><th>Acceptance</th><th>Nature</th><th>Assessment</th></tr></thead><tbody>{item.resolution?.matches.map((match) => <tr key={match.id} className={match.id === item.resolution?.selected_id ? "is-selected" : ""}><td><strong>{match.identifier}</strong><small>{match.viable ? "Viable hypothesis" : "Outside threshold"}</small></td><td>{match.catalogs.join(" + ")}</td><td className="numeric">{fmt(match.separation_arcsec)}″</td><td className="numeric">{fmt(match.acceptance_radius_arcsec)}″</td><td>{match.classification ?? "Unknown"}</td><td><div className="assessment-actions"><button type="button" onClick={() => feedback.mutate({ target: match.id, judgment: "support" })}>Support</button><button type="button" onClick={() => feedback.mutate({ target: match.id, judgment: "reject" })}>Reject</button><button type="button" onClick={() => feedback.mutate({ target: match.id, judgment: "uncertain" })}>Uncertain</button></div>{item.resolution?.status === "ambiguous" && match.viable && (pendingResolution === match.id ? <div className="inline-confirm"><span>Create a new revision with this match?</span><button type="button" onClick={() => resolve.mutate(match.id)}>Confirm selection</button><button type="button" onClick={() => setPendingResolution(undefined)}>Cancel</button></div> : <button className="select-match" type="button" onClick={() => setPendingResolution(match.id)}>Select counterpart<ChevronRight aria-hidden="true" /></button>)}</td></tr>)}</tbody></table></div>}
-          </section>
+        <section id="related-literature" className="dossier-section literature-section" aria-labelledby="literature-heading">
+          <h2 id="literature-heading">Related literature</h2>
+          {papers.length === 0 ? <p className="terminal-empty">No literature was retained after the completed search.</p> : <ol>{papers.map((paper, index) => <li key={paper.id}><span>[{index + 1}]</span><button type="button" onClick={() => openEvidence(paper.id)} disabled={!evidenceMap.has(paper.id)}><strong>{paper.title}</strong><small>{paper.bibcode} ({paper.year ?? "year unavailable"}) · {(paper.relevance_reasons ?? []).join(" · ")}</small></button><span>relevance {paper.relevance_score.toFixed(2)}</span></li>)}</ol>}
+        </section>
+      </article>}
 
-          <DossierFold id="catalog-evidence" number="04" title="Catalog evidence" count={countLabel(evidenceRecords.filter((record) => !["paper", "finding"].includes(record.kind)).length, "record")}><div className="evidence-register">{evidenceRecords.filter((record) => !["paper", "finding"].includes(record.kind)).map((record) => <button key={record.id} type="button" onClick={() => setSelectedEvidence(record)}><span><strong>{record.title}</strong><small>{record.source} · {record.release ?? "release not supplied"}</small></span><ChevronRight aria-hidden="true" /></button>)}</div></DossierFold>
-
-          <DossierFold id="literature" number="05" title="Literature" count={countLabel(papers.length, "paper")}>{papers.length === 0 ? <p className="document-empty">No ranked paper evidence is available for this investigation.</p> : <ol className="paper-list">{papers.map((paper) => <li key={paper.id}><button type="button" onClick={() => openEvidence(paper.id)}><span className="paper-year">{paper.year ?? "—"}</span><span><strong>{paper.title}</strong><small>{(paper.authors ?? []).join(", ")} · ADS {paper.bibcode}</small><em>{(paper.relevance_reasons ?? []).join(" · ")}</em></span></button></li>)}</ol>}</DossierFold>
-
-          <DossierFold id="findings" number="06" title="Deterministic findings" count={countLabel(findings.length, "finding")} open={findings.some((finding) => finding.severity === "blocking")}>{findings.length === 0 ? <p className="document-empty">No V1 rule produced a finding.</p> : <div className="findings-list">{findings.map((finding) => <article key={finding.id} className={`finding finding--${finding.severity}`}><div><span className="finding__severity">{finding.severity}</span>{finding.contradiction && <span className="finding__contradiction">Contradiction</span>}</div><h3>{finding.title}</h3><p>{finding.explanation}{citationMarkers([finding.id, ...finding.evidence_refs])}</p><div className="assessment-actions"><button type="button" onClick={() => feedback.mutate({ target: finding.id, judgment: "support" })}>Support</button><button type="button" onClick={() => feedback.mutate({ target: finding.id, judgment: "reject" })}>Reject</button><button type="button" onClick={() => feedback.mutate({ target: finding.id, judgment: "uncertain" })}>Uncertain</button></div></article>)}</div>}</DossierFold>
-
-          <DossierFold id="feedback" number="07" title="Feedback history" count={countLabel(feedbackHistory.data?.length ?? 0, "judgment")}>{feedbackHistory.data?.length ? <ol className="feedback-history">{feedbackHistory.data.map((entry) => <li key={entry.id}><strong>{entry.judgment}</strong><span>{entry.target_id}</span><time dateTime={entry.created_at}>{entry.created_at ? new Date(entry.created_at).toLocaleString() : "Time unavailable"}</time>{entry.note && <p>{entry.note}</p>}</li>)}</ol> : <p className="document-empty">No local judgments have been recorded for this revision.</p>}</DossierFold>
-          <DossierFold id="open-questions" number="08" title="Open questions" count={countLabel(item.dossier.open_questions?.length ?? 0, "question")}><ul className="prose-list">{(item.dossier.open_questions ?? []).map((question) => <li id={question.id} key={question.id}>{question.text}{citationMarkers(question.evidence_refs)}</li>)}</ul></DossierFold>
-          <DossierFold id="follow-up" number="09" title="Suggested follow-up" count={countLabel(item.dossier.suggested_followup?.length ?? 0, "action")}><ul className="prose-list">{(item.dossier.suggested_followup ?? []).map((suggestion) => <li id={suggestion.id} key={suggestion.id}>{suggestion.text}{citationMarkers(suggestion.evidence_refs)}</li>)}</ul></DossierFold>
-        </article>
-
-        <EvidenceInspector evidence={selectedEvidence} onClose={() => setSelectedEvidence(undefined)} />
-      </div>}
+      <EvidenceInspector evidence={selectedEvidence} onClose={() => setSelectedEvidence(undefined)} />
     </main>
   );
 }

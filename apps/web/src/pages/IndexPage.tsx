@@ -1,20 +1,38 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowRight, ChevronDown, Database, Search, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { ChevronDown, Search } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { api } from "../api";
-import { AnomalyDial } from "../components/AnomalyDial";
-import { SkyDistribution } from "../components/SkyDistribution";
-import { StatusBadge } from "../components/StatusBadge";
+import { api, type CandidateSummary, type Investigation } from "../api";
 
-const TERMINAL_COPY: Record<string, string> = {
-  complete: "All evidence stages completed",
-  partial: "Usable with source gaps",
-  blocked: "Human resolution required",
-  interrupted: "Ready to resume",
-  failed: "Run could not complete",
-};
+type Verdict = "Supported" | "Unresolved" | "Contradicted";
+
+function verdictFor(investigation?: Investigation): Verdict {
+  if (investigation?.status === "complete") return "Supported";
+  if (investigation?.status === "failed") return "Contradicted";
+  return "Unresolved";
+}
+
+function formatUtc(value?: string) {
+  if (!value) return { date: "—", time: "—" };
+  const date = new Date(value);
+  return { date: date.toISOString().slice(0, 10), time: date.toISOString().slice(11, 19) };
+}
+
+function median(values: number[]) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function briefFor(investigation?: Investigation) {
+  const sentences = investigation?.dossier?.summary ?? [];
+  if (sentences.length) return sentences.map((sentence) => sentence.text).join(" ");
+  if (investigation?.status === "running" || investigation?.status === "queued") return "Investigation active. Source acquisition and deterministic evaluation are in progress.";
+  if (investigation?.error) return investigation.error;
+  return "Cached anomaly ready for investigation. No catalog or literature conclusions have been generated.";
+}
 
 export function IndexPage() {
   const navigate = useNavigate();
@@ -29,48 +47,84 @@ export function IndexPage() {
     onSuccess: (item) => navigate(`/investigations/${encodeURIComponent(item.id)}`),
   });
 
-  const filteredCandidates = candidates.data?.filter((item) => item.source_id.toLowerCase().includes(search.toLowerCase())) ?? [];
+  const latestByCandidate = useMemo(() => {
+    const latest = new Map<string, Investigation>();
+    for (const item of investigations.data?.items ?? []) {
+      const current = latest.get(item.candidate_id);
+      if (!current || new Date(item.updated_at ?? item.created_at ?? 0) > new Date(current.updated_at ?? current.created_at ?? 0)) latest.set(item.candidate_id, item);
+    }
+    return latest;
+  }, [investigations.data]);
+
+  const rows = useMemo(() => (candidates.data ?? []).filter((candidate) => {
+    if (!candidate.source_id.toLowerCase().includes(search.toLowerCase())) return false;
+    const latest = latestByCandidate.get(candidate.source_id);
+    return !status || latest?.status === status;
+  }), [candidates.data, latestByCandidate, search, status]);
+
+  const scores = (candidates.data ?? []).flatMap((candidate) => candidate.anomaly_score == null ? [] : [candidate.anomaly_score]);
+  const novelty = median(scores);
+  const verdictCounts = (["Supported", "Unresolved", "Contradicted"] as Verdict[]).map((verdict) => ({
+    verdict,
+    count: (candidates.data ?? []).filter((candidate) => verdictFor(latestByCandidate.get(candidate.source_id)) === verdict).length,
+  }));
+  const total = Math.max(candidates.data?.length ?? 0, 1);
+  const noClassification = (candidates.data ?? []).filter((candidate) => {
+    const classifications = latestByCandidate.get(candidate.source_id)?.candidate?.classifications ?? [];
+    return classifications.length === 0 || classifications.every((classification) => classification.toLowerCase() === "unknown");
+  }).length;
+  const latestUpdate = investigations.data?.items[0]?.updated_at ?? investigations.data?.items[0]?.created_at;
+  const updated = formatUtc(latestUpdate);
 
   return (
-    <main id="main-content" className="index-page">
-      <section className="index-intro" aria-labelledby="workbench-heading">
-        <div className="index-intro__copy">
-          <p className="eyebrow">Local investigation ledger</p>
-          <h1 id="workbench-heading">Investigation workbench</h1>
-          <p className="lede">Turn a cached anomaly into a dossier where each conclusion remains attached to its catalog, paper, or deterministic rule.</p>
-          <div className="cache-note"><Database aria-hidden="true" /><p><strong>Local cache, not a live Fink feed</strong><span>These are versioned demonstration fixtures. Catalog lookups can be live when enabled.</span></p></div>
-        </div>
-        <SkyDistribution candidates={candidates.data ?? []} />
+    <main id="main-content" className="asteria-page findings-index">
+      <header className="page-heading" id="general-findings">
+        <h1>General findings</h1>
+        <p>Summary of key inferences across all investigations.</p>
+        <p>{investigations.data?.total ?? 0} investigations evaluated · {candidates.data?.length ?? 0} cached anomalies · last updated {latestUpdate ? `${updated.date} ${updated.time} UTC` : "not yet"}</p>
+      </header>
+
+      <section className="summary-strip" id="verdict-breakdown" aria-label="Investigation summary">
+        <div className="summary-stat"><span>Novelty (median)</span><strong>{novelty?.toFixed(2) ?? "—"}</strong><small>{scores.length ? `${scores.length} cached scores` : "No scores"}</small></div>
+        <div className="verdict-breakdown"><span>Verdict breakdown</span><div>{verdictCounts.map(({ verdict, count }) => <p key={verdict} className={`verdict-${verdict.toLowerCase()}`}><span>{verdict}</span><strong>{count} ({Math.round(count / total * 100)}%)</strong></p>)}</div></div>
+        <div className="summary-stat"><span>No prior classification</span><strong>{noClassification} / {candidates.data?.length ?? 0} ({candidates.data?.length ? Math.round(noClassification / candidates.data.length * 100) : 0}%)</strong><small>At candidate intake</small></div>
       </section>
 
-      <section className="queue-section" aria-labelledby="candidate-heading">
-        <div className="section-heading"><div><p className="section-number">01</p><h2 id="candidate-heading">Candidate queue</h2></div><span className="count-label">{filteredCandidates.length} ready</span></div>
-        <div className="filter-row">
-          <label className="search-field"><span className="sr-only">Search candidates and investigations</span><Search aria-hidden="true" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search candidate ID" /></label>
-          <details className="run-settings"><summary>Run settings<ChevronDown aria-hidden="true" /></summary><div className="section-controls"><label className="switch-control"><input type="checkbox" checked={liveSources} onChange={(event) => setLiveSources(event.target.checked)} /><span>Live catalogs</span></label><label className="switch-control"><input type="checkbox" checked={useLlm} onChange={(event) => setUseLlm(event.target.checked)} /><span><Sparkles aria-hidden="true" />Model narrative</span></label></div></details>
-        </div>
-
-        {candidates.isLoading && <div className="loading-lines" aria-label="Loading candidates"><span /><span /><span /></div>}
-        {candidates.isError && <p className="error-message">Candidate fixtures could not be read. Check that the FastAPI process can access the data directory.</p>}
-        {!candidates.isLoading && filteredCandidates.length === 0 && <div className="empty-state"><h3>No cached candidates match</h3><p>Add a versioned Fink JSON fixture to <code>data/fixtures</code>, or clear the current search.</p></div>}
-        {filteredCandidates.length > 0 && <div className="candidate-grid">{filteredCandidates.map((item) => <article className="candidate-plate" key={item.source_id}>
-          <div className="candidate-plate__top"><div><span className="fixture-label">Cached fixture</span><h3>{item.source_id}</h3><small>{item.fixture_name}</small></div><AnomalyDial score={item.anomaly_score} /></div>
-          <dl className="candidate-plate__measurements"><div><dt>Right ascension</dt><dd>{item.ra_deg.toFixed(5)}°</dd></div><div><dt>Declination</dt><dd>{item.dec_deg.toFixed(5)}°</dd></div><div><dt>Observed</dt><dd>{new Date(item.observed_at).toLocaleDateString()}</dd></div></dl>
-          <button className="primary-button candidate-plate__action" type="button" disabled={start.isPending} onClick={() => start.mutate(item.source_id)} aria-label={`Investigate ${item.source_id}`}>Open investigation<ArrowRight aria-hidden="true" /></button>
-        </article>)}</div>}
-        {start.isError && <p className="error-message">{start.error.message}</p>}
+      <section className="ledger-tools" id="run-settings" aria-label="Ledger controls">
+        <label className="terminal-search"><Search aria-hidden="true" /><span className="sr-only">Search candidates</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search candidate ID" /></label>
+        <label><span>Status</span><select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All runs</option><option value="complete">Complete</option><option value="partial">Partial</option><option value="blocked">Blocked</option><option value="interrupted">Interrupted</option><option value="failed">Failed</option></select></label>
+        <details className="terminal-settings"><summary>Run settings <ChevronDown aria-hidden="true" /></summary><div><label><input type="checkbox" checked={liveSources} onChange={(event) => setLiveSources(event.target.checked)} /> Live catalogs</label><label><input type="checkbox" checked={useLlm} onChange={(event) => setUseLlm(event.target.checked)} /> Model narrative</label></div></details>
       </section>
 
-      <section className="ledger-section" aria-labelledby="ledger-heading">
-        <div className="section-heading"><div><p className="section-number">02</p><h2 id="ledger-heading">Recent investigations</h2></div><label className="select-field"><span>Status filter</span><select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All runs</option><option value="complete">Complete</option><option value="partial">Partial</option><option value="blocked">Blocked</option><option value="interrupted">Interrupted</option><option value="failed">Failed</option></select></label></div>
-        {investigations.isLoading && <div className="loading-lines"><span /><span /></div>}
-        {investigations.data?.items.length === 0 && <div className="empty-state"><h3>No dossiers yet</h3><p>Choose a cached candidate above. Completed work will remain here as an immutable revision.</p></div>}
-        <div className="ledger-list">{investigations.data?.items.slice(0, 6).map((item) => <button type="button" className="ledger-row" key={item.id} onClick={() => navigate(`/investigations/${encodeURIComponent(item.id)}`)}>
-          <span><strong>{item.candidate_id}</strong><small>Revision {item.revision} · {item.created_at ? new Date(item.created_at).toLocaleString() : "time unavailable"}</small></span>
-          <span className="ledger-row__status"><StatusBadge status={item.status} /><small>{TERMINAL_COPY[item.status] ?? "Investigation in progress"}</small></span>
-          <ArrowRight aria-hidden="true" />
-        </button>)}</div>
-        {(investigations.data?.total ?? 0) > 6 && <p className="ledger-limit">Showing six most recent records. Use search and status to narrow the ledger.</p>}
+      <section id="investigation-ledger" aria-labelledby="investigation-ledger-heading">
+        <h2 id="investigation-ledger-heading" className="sr-only">Candidate investigation ledger</h2>
+        {candidates.isLoading && <div className="terminal-loading" aria-label="Loading candidates">Reading candidate ledger…</div>}
+        {candidates.isError && <p className="terminal-error">Candidate fixtures could not be read. Check the API data directory.</p>}
+        {!candidates.isLoading && rows.length === 0 && <div className="terminal-empty"><strong>No matching anomalies</strong><span>Add a versioned Fink JSON fixture or clear the current filters.</span></div>}
+        {rows.length > 0 && <div className="terminal-table-scroll"><table className="findings-table">
+          <thead><tr><th>ID</th><th>Discovery (UTC)</th><th>Novelty</th><th>Verdict</th><th>Brief finding</th><th>Key evidence</th></tr></thead>
+          <tbody>{rows.slice(0, 10).map((candidate: CandidateSummary) => {
+            const latest = latestByCandidate.get(candidate.source_id);
+            const discovered = formatUtc(candidate.observed_at);
+            const verdict = verdictFor(latest);
+            const refs = (latest?.evidence ?? []).slice(0, 5).map((_, index) => index + 1);
+            return <tr key={candidate.source_id}>
+              <td data-label="ID"><button type="button" className="identifier-link" disabled={start.isPending} onClick={() => start.mutate(candidate.source_id)} aria-label={`Investigate ${candidate.source_id}`}>{candidate.source_id}</button>{latest && <button className="revision-link" type="button" onClick={() => navigate(`/investigations/${encodeURIComponent(latest.id)}`)}>rev. {latest.revision}</button>}</td>
+              <td data-label="Discovery"><time dateTime={candidate.observed_at}>{discovered.date}<br />{discovered.time}</time></td>
+              <td data-label="Novelty" className="numeric">{candidate.anomaly_score?.toFixed(2) ?? "—"}</td>
+              <td data-label="Verdict"><span className={`verdict verdict--${verdict.toLowerCase()}`}>{verdict}</span></td>
+              <td data-label="Brief finding" className="brief-finding">{briefFor(latest)}</td>
+              <td data-label="Key evidence" className="evidence-refs">{refs.length ? `[${refs.join(", ")}]` : "[pending]"}</td>
+            </tr>;
+          })}</tbody>
+        </table></div>}
+        {start.isError && <p className="terminal-error">{start.error.message}</p>}
+        <p className="ledger-caption">Showing {Math.min(rows.length, 10)} of {rows.length} cached anomalies · select an ID to start a new immutable revision</p>
+      </section>
+
+      <section className="verdict-notes" id="verdict-notes" aria-labelledby="verdict-notes-heading">
+        <h2 id="verdict-notes-heading">Notes on verdicts</h2>
+        <dl><div><dt className="verdict-supported">Supported</dt><dd>Evidence is consistent and aligns with known populations or secure associations.</dd></div><div><dt className="verdict-unresolved">Unresolved</dt><dd>Evidence is insufficient or contradictory; additional observations are required.</dd></div><div><dt className="verdict-contradicted">Contradicted</dt><dd>Evidence conflicts with the hypothesis or indicates an unrecoverable run.</dd></div></dl>
       </section>
     </main>
   );

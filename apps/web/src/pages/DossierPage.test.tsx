@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
@@ -33,10 +33,14 @@ it("opens cited evidence without leaving the dossier", async () => {
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByRole("img", { name: /counterpart field centered on ztf23demo001/i })).toBeVisible();
-  expect(screen.getByText("Observation plate")).toBeVisible();
-  expect(screen.getByText("Catalog evidence", { selector: "summary *" })).toBeVisible();
-  await userEvent.click(await screen.findByRole("button", { name: /open evidence candidate coordinates/i }));
+  expect(await screen.findByRole("img", { name: /finder chart centered on ztf23demo001/i })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Finder chart" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Light curve" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Evidence ledger" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Related literature" })).toBeVisible();
+  const findings = document.querySelector("#findings");
+  expect(findings).not.toBeNull();
+  await userEvent.click(within(findings as HTMLElement).getByRole("button", { name: /open evidence candidate coordinates/i }));
   expect(screen.getByRole("heading", { name: "Candidate coordinates" })).toBeVisible();
   expect(screen.getByText("Fink fixture")).toBeVisible();
 });

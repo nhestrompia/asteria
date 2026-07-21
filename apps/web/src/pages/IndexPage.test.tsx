@@ -36,10 +36,10 @@ describe("investigation index", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderPage();
 
-    expect(await screen.findByRole("heading", { name: "Investigation workbench" })).toBeVisible();
-    expect(await screen.findByRole("heading", { name: "ZTF23demo001" })).toBeVisible();
-    expect(screen.getByRole("img", { name: /cached anomaly sky distribution/i })).toBeVisible();
-    expect(screen.getByText("Cached fixture", { selector: "span" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "General findings" })).toBeVisible();
+    expect(await screen.findByRole("cell", { name: /ztf23demo001/i })).toBeVisible();
+    expect(screen.getByText("Verdict breakdown")).toBeVisible();
+    expect(screen.getByText("Notes on verdicts")).toBeVisible();
     expect(screen.getByText("Run settings")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: /investigate ztf23demo001/i }));
 
