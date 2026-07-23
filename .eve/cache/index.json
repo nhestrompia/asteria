@@ -1,17 +1,17 @@
 {
   "id": "astronomy",
   "root": "/Users/nhestrompia/Documents/astronomy",
-  "snapshotCount": 4,
-  "commitCount": 4,
+  "snapshotCount": 5,
+  "commitCount": 5,
   "decisionCount": 10,
   "riskCount": 5,
   "artifactCount": 7,
-  "latestAt": "2026-07-23T20:00:50Z",
-  "latestSnapshot": "snap_f21ae33c6978684c",
-  "latestTitle": "Asteria interaction and UX refinement",
+  "latestAt": "2026-07-23T22:07:44Z",
+  "latestSnapshot": "snap_4f98c36d88199448",
+  "latestTitle": "Asteria responsive workflow polish",
   "branch": "main",
-  "head": "5b134c0f314566c85b0ff0ae85bfa6be8f61dc33",
+  "head": "a2a15a4b4aee6ca2282d61ce21e5aa8354a38517",
   "dirty": true,
   "remoteUrl": "https://github.com/nhestrompia/asteria",
-  "latestGitState": "5b134c0f314566c85b0ff0ae85bfa6be8f61dc33"
+  "latestGitState": "a2a15a4b4aee6ca2282d61ce21e5aa8354a38517"
 }
