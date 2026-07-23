@@ -7,6 +7,10 @@ function JsonValue({ value }: { value: unknown }) {
   return <pre className="evidence-value">{JSON.stringify(value, null, 2)}</pre>;
 }
 
+function formatUtc(value?: string | null) {
+  return value ? `${new Date(value).toISOString().replace("T", " ").slice(0, 19)} UTC` : "Not supplied";
+}
+
 function InspectorContent({ evidence, onClose }: { evidence: EvidenceRecord; onClose: () => void }) {
   return (
     <>
@@ -21,7 +25,7 @@ function InspectorContent({ evidence, onClose }: { evidence: EvidenceRecord; onC
       <dl className="provenance-list">
         <div><dt>Source</dt><dd>{evidence.source}</dd></div>
         <div><dt>Release</dt><dd>{evidence.release ?? "Not supplied"}</dd></div>
-        <div><dt>Retrieved</dt><dd>{evidence.retrieved_at ? new Date(evidence.retrieved_at).toLocaleString() : "Not supplied"}</dd></div>
+        <div><dt>Retrieved</dt><dd><time dateTime={evidence.retrieved_at ?? undefined}>{formatUtc(evidence.retrieved_at)}</time></dd></div>
         <div><dt>Unit</dt><dd>{evidence.unit ?? "—"}</dd></div>
       </dl>
       {evidence.query && <details className="query-detail"><summary>Source query</summary><code>{evidence.query}</code></details>}

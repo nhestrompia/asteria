@@ -21,6 +21,18 @@ test("ambiguous counterparts remain blocked until explicitly selected", async ({
   await expect(page.getByText("revision 2", { exact: false })).toBeVisible({ timeout: 15_000 });
 });
 
+test("tablet comparison tables expose hidden columns without a swipe", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "tablet", "Column controls appear only when the table overflows.");
+  await page.goto("/");
+  await page.getByRole("button", { name: /open revision/i }).first().click();
+  await expect(page.getByRole("heading", { name: "Counterpart hypotheses" })).toBeVisible();
+  const earlierColumns = page.getByRole("button", { name: "Show earlier columns in Counterpart hypotheses" });
+  const laterColumns = page.getByRole("button", { name: "Show later columns in Counterpart hypotheses" });
+  await expect(laterColumns).toBeEnabled();
+  await laterColumns.click();
+  await expect(earlierColumns).toBeEnabled();
+});
+
 test("primary pages have no automated WCAG AA violations", async ({ page }, testInfo) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "General findings" })).toBeVisible();

@@ -59,6 +59,7 @@ it("opens cited evidence without leaving the dossier", async () => {
   await user.click(within(findings as HTMLElement).getByRole("button", { name: /open evidence candidate coordinates/i }));
   expect(screen.getByRole("heading", { name: "Candidate coordinates" })).toBeVisible();
   expect(screen.getByText("Fink fixture")).toBeVisible();
+  expect(screen.getByText("2023-01-01 00:00:00 UTC")).toBeVisible();
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("heading", { name: "Candidate coordinates" })).not.toBeInTheDocument();
 
@@ -67,5 +68,5 @@ it("opens cited evidence without leaving the dossier", async () => {
   const support = within(counterpartRow as HTMLElement).getByRole("button", { name: "Support" });
   await user.click(support);
   expect(support).toHaveAttribute("aria-pressed", "true");
-  expect(await screen.findByRole("status")).toHaveTextContent("Support recorded for counterpart:a");
+  expect(await screen.findByRole("status")).toHaveTextContent("Gaia DR3 1 marked Support");
 });

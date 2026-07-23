@@ -1,5 +1,5 @@
 import type { PropsWithChildren } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 const dossierNav = [
@@ -31,22 +31,60 @@ export function AppShell({ children }: PropsWithChildren) {
   const stamp = utcStamp(new Date());
   const defaultSection = detail ? "#finder-chart" : "#general-findings";
   const [activeSection, setActiveSection] = useState(defaultSection);
+  const mobileSections = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const validSections = new Set(navigation.map(([, href]) => href));
-    const initialSection = validSections.has(window.location.hash as typeof defaultSection) ? window.location.hash : defaultSection;
-    setActiveSection(initialSection);
-    if (typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver((entries) => {
-      const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-      if (visible[0]) setActiveSection(`#${visible[0].target.id}`);
-    }, { rootMargin: "-12% 0px -68%", threshold: [0, 0.1, 0.35] });
-    navigation.forEach(([, href]) => {
-      const element = document.querySelector(href);
-      if (element) observer.observe(element);
+    const sections = navigation.flatMap(([, href]) => {
+      const element = document.querySelector<HTMLElement>(href);
+      return element ? [{ href, element }] : [];
     });
-    return () => observer.disconnect();
+    let frame = 0;
+    const updateActiveSection = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        const triggerLine = Math.min(180, window.innerHeight * 0.28);
+        let current = defaultSection;
+        for (const section of sections) {
+          if (section.element.getBoundingClientRect().top <= triggerLine) current = section.href;
+        }
+        if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2 && sections.length > 0) {
+          current = sections[sections.length - 1].href;
+        }
+        setActiveSection(current);
+      });
+    };
+    updateActiveSection();
+    window.addEventListener("scroll", updateActiveSection, { passive: true });
+    window.addEventListener("resize", updateActiveSection);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", updateActiveSection);
+      window.removeEventListener("resize", updateActiveSection);
+    };
   }, [defaultSection, location.pathname, navigation]);
+
+  useEffect(() => {
+    const centerActiveLink = () => {
+      const container = mobileSections.current;
+      const activeLink = container?.querySelector<HTMLAnchorElement>(`a[href="${activeSection}"]`);
+      if (!container || !activeLink || container.clientWidth === 0) return;
+      const containerBox = container.getBoundingClientRect();
+      const activeBox = activeLink.getBoundingClientRect();
+      const targetLeft = container.scrollLeft + activeBox.left - containerBox.left - (container.clientWidth - activeBox.width) / 2;
+      container.scrollTo({
+        left: targetLeft,
+        behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      });
+    };
+    const frame = window.requestAnimationFrame(centerActiveLink);
+    const retry = window.setTimeout(centerActiveLink, 120);
+    window.addEventListener("resize", centerActiveLink);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(retry);
+      window.removeEventListener("resize", centerActiveLink);
+    };
+  }, [activeSection]);
 
   const sectionLink = ([label, href]: (typeof navigation)[number]) => <a key={href} href={href} className={activeSection === href ? "is-active" : undefined} aria-current={activeSection === href ? "location" : undefined} onClick={() => setActiveSection(href)}><span aria-hidden="true">◆</span>{label}</a>;
 
@@ -67,7 +105,7 @@ export function AppShell({ children }: PropsWithChildren) {
       <div className="asteria-stage">
         <nav className="asteria-mobile-nav" aria-label="Page sections">
           <Link to="/" aria-label="Asteria home">ASTERIA</Link>
-          <div>{navigation.map(sectionLink)}</div>
+          <div ref={mobileSections}>{navigation.map(sectionLink)}</div>
         </nav>
         {children}
       </div>

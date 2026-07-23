@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { api, type CandidateSummary, type Investigation } from "../api";
+import { HorizontalScroll } from "../components/HorizontalScroll";
 
 type Verdict = "Supported" | "Unresolved" | "Contradicted";
 
@@ -38,11 +39,16 @@ export function IndexPage() {
   const navigate = useNavigate();
   const searchInput = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
+  const [settledSearch, setSettledSearch] = useState("");
   const [status, setStatus] = useState("");
   const [useLlm, setUseLlm] = useState(false);
   const [liveSources, setLiveSources] = useState(false);
   const candidates = useQuery({ queryKey: ["candidates"], queryFn: api.candidates });
-  const investigations = useQuery({ queryKey: ["investigations", search, status], queryFn: () => api.investigations(search, status) });
+  const investigations = useQuery({
+    queryKey: ["investigations", settledSearch, status],
+    queryFn: () => api.investigations(settledSearch, status),
+    placeholderData: (previous) => previous,
+  });
   const start = useMutation({
     mutationFn: (candidateId: string) => api.start(candidateId, useLlm, liveSources),
     onSuccess: (item) => navigate(`/investigations/${encodeURIComponent(item.id)}`),
@@ -58,6 +64,11 @@ export function IndexPage() {
     window.addEventListener("keydown", focusSearch);
     return () => window.removeEventListener("keydown", focusSearch);
   }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettledSearch(search), 180);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   const latestByCandidate = useMemo(() => {
     const latest = new Map<string, Investigation>();
@@ -96,7 +107,7 @@ export function IndexPage() {
       <header className="page-heading" id="general-findings">
         <h1>General findings</h1>
         <p>Summary of key inferences across all investigations.</p>
-        <p>{investigations.data?.total ?? 0} investigations evaluated · {candidates.data?.length ?? 0} cached anomalies · last updated {latestUpdate ? `${updated.date} ${updated.time} UTC` : "not yet"}</p>
+        <p>{investigations.data?.total ?? 0} investigation revisions evaluated · {candidates.data?.length ?? 0} cached anomalies · last updated {latestUpdate ? `${updated.date} ${updated.time} UTC` : "not yet"}</p>
       </header>
 
       <section className="summary-strip" id="verdict-breakdown" aria-label="Investigation summary">
@@ -106,7 +117,7 @@ export function IndexPage() {
       </section>
 
       <section className="ledger-tools" id="run-settings" aria-label="Ledger controls">
-        <div className="terminal-search"><Search aria-hidden="true" /><label><span className="sr-only">Search candidates</span><input ref={searchInput} value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setSearch(""); }} placeholder="Search candidate ID" /></label>{search ? <button type="button" onClick={() => { setSearch(""); searchInput.current?.focus(); }} aria-label="Clear candidate search"><X aria-hidden="true" /></button> : <kbd aria-label="Keyboard shortcut: slash">/</kbd>}</div>
+        <div className="terminal-search" aria-busy={investigations.isFetching}><Search aria-hidden="true" /><label><span className="sr-only">Search candidates</span><input ref={searchInput} value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setSearch(""); }} placeholder="Search candidate ID" /></label>{investigations.isFetching && !investigations.isLoading && <LoaderCircle className="search-pending" aria-label="Updating results" />}{search ? <button type="button" onClick={() => { setSearch(""); searchInput.current?.focus(); }} aria-label="Clear candidate search"><X aria-hidden="true" /></button> : <kbd aria-label="Keyboard shortcut: slash">/</kbd>}</div>
         <label><span>Status</span><select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All runs</option><option value="complete">Complete</option><option value="partial">Partial</option><option value="blocked">Blocked</option><option value="interrupted">Interrupted</option><option value="failed">Failed</option></select></label>
         <details className="terminal-settings"><summary><span>Run settings</span>{enabledSettings > 0 && <small>{enabledSettings} active</small>}<ChevronDown aria-hidden="true" /></summary><div><label><input type="checkbox" checked={liveSources} onChange={(event) => setLiveSources(event.target.checked)} /><span><strong>Live catalogs</strong><small>Query SIMBAD, Gaia, and ADS</small></span></label><label><input type="checkbox" checked={useLlm} onChange={(event) => setUseLlm(event.target.checked)} /><span><strong>Model narrative</strong><small>Draft cited prose from normalized evidence</small></span></label></div></details>
       </section>
@@ -116,7 +127,7 @@ export function IndexPage() {
         {candidates.isLoading && <div className="terminal-loading" aria-label="Loading candidates">Reading candidate ledger…</div>}
         {candidates.isError && <p className="terminal-error">Candidate fixtures could not be read. Check the API data directory.</p>}
         {!candidates.isLoading && rows.length === 0 && <div className="terminal-empty"><strong>{hasFilters ? "No anomalies match these filters" : "No cached anomalies available"}</strong><span>{hasFilters ? "Clear the search and status filter to return to the full ledger." : "Add a versioned Fink JSON fixture to begin an investigation."}</span>{hasFilters && <button type="button" onClick={clearFilters}>Clear filters</button>}</div>}
-        {rows.length > 0 && <div className="terminal-table-scroll"><table className="findings-table">
+        {rows.length > 0 && <HorizontalScroll label="Candidate investigation ledger"><table className="findings-table">
           <thead><tr><th>ID</th><th>Discovery (UTC)</th><th>Novelty</th><th>Verdict</th><th>Brief finding</th><th>Key evidence</th></tr></thead>
           <tbody>{rows.slice(0, 10).map((candidate: CandidateSummary) => {
             const latest = latestByCandidate.get(candidate.source_id);
@@ -133,7 +144,7 @@ export function IndexPage() {
               <td data-label="Key evidence" className="evidence-refs">{refs.length ? `[${refs.join(", ")}]` : "[pending]"}</td>
             </tr>;
           })}</tbody>
-        </table></div>}
+        </table></HorizontalScroll>}
         <div className="mutation-status" role="status" aria-live="polite">{start.isPending && <span><LoaderCircle aria-hidden="true" />Opening {start.variables}…</span>}{start.isError && <span className="terminal-error">Could not start this investigation. {start.error.message}</span>}</div>
         <p className="ledger-caption">Showing {Math.min(rows.length, 10)} of {rows.length} cached anomalies · select an ID to start a new immutable revision</p>
       </section>

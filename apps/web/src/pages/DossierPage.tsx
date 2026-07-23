@@ -6,10 +6,12 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, type EvidenceRecord } from "../api";
 import { CounterpartField } from "../components/CounterpartField";
 import { EvidenceInspector } from "../components/EvidenceInspector";
+import { HorizontalScroll } from "../components/HorizontalScroll";
 import { LightCurve } from "../components/LightCurve";
 
 const ACTIVE = new Set(["queued", "running"]);
 type Judgment = "support" | "reject" | "uncertain";
+type FeedbackInput = { target: string; label: string; judgment: Judgment };
 
 function fmt(value?: number | null, digits = 2) { return value == null ? "—" : value.toFixed(digits); }
 function utc(value?: string) { return value ? new Date(value).toISOString().replace("T", " ").slice(0, 19) : "time unavailable"; }
@@ -39,18 +41,19 @@ export function DossierPage() {
   const resolve = useMutation({ mutationFn: (counterpartId: string) => api.resolve(id, counterpartId), onSuccess: (child) => navigate(`/investigations/${encodeURIComponent(child.id)}`) });
   const retry = useMutation({ mutationFn: () => api.retry(id), onSuccess: (child) => navigate(`/investigations/${encodeURIComponent(child.id)}`) });
   const feedback = useMutation({
-    mutationFn: ({ target, judgment }: { target: string; judgment: Judgment }) => api.feedback(id, target, judgment),
+    mutationFn: ({ target, judgment }: FeedbackInput) => api.feedback(id, target, judgment),
     onMutate: ({ target, judgment }) => {
       setOptimisticJudgments((current) => ({ ...current, [target]: judgment }));
       setFeedbackStatus(undefined);
     },
-    onSuccess: (_, { target, judgment }) => {
-      setFeedbackStatus({ tone: "success", message: `${judgment[0].toUpperCase()}${judgment.slice(1)} recorded for ${target}.` });
+    onSuccess: (_, { label, judgment }) => {
+      const judgmentLabel = `${judgment[0].toUpperCase()}${judgment.slice(1)}`;
+      setFeedbackStatus({ tone: "success", message: `${label} marked ${judgmentLabel}.` });
       queryClient.invalidateQueries({ queryKey: ["feedback-history", id] });
     },
-    onError: (error, { target }) => {
+    onError: (error, { target, label }) => {
       setOptimisticJudgments((current) => { const next = { ...current }; delete next[target]; return next; });
-      setFeedbackStatus({ tone: "error", message: error instanceof Error ? error.message : "The judgment could not be saved." });
+      setFeedbackStatus({ tone: "error", message: error instanceof Error ? `${label}: ${error.message}` : `${label}: the judgment could not be saved.` });
     },
   });
   const evidenceMap = useMemo(() => new Map((query.data?.evidence ?? []).map((item) => [item.id, item])), [query.data]);
@@ -109,7 +112,7 @@ export function DossierPage() {
           {(item.resolution?.matches.length ?? 0) > 0 && <div className="counterpart-register">
             <div className="section-kicker"><h3>Counterpart hypotheses</h3><span>{item.resolution?.status}</span></div>
             {item.resolution?.status === "ambiguous" && <div className="ambiguity-note"><AlertTriangle aria-hidden="true" /><p><strong>Human resolution required</strong> — downstream conclusions remain paused until a viable counterpart is explicitly confirmed.</p></div>}
-            <div className="terminal-table-scroll"><table className="counterpart-table"><thead><tr><th>Identifier</th><th>Catalog</th><th>Separation</th><th>Acceptance</th><th>Nature</th><th>Judgment</th></tr></thead><tbody>{item.resolution?.matches.map((match) => <tr key={match.id} className={match.id === item.resolution?.selected_id ? "is-selected" : ""} onPointerEnter={() => setHighlightedCounterpart(match.id)} onPointerLeave={() => setHighlightedCounterpart(undefined)} onFocus={() => setHighlightedCounterpart(match.id)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setHighlightedCounterpart(undefined); }}><td data-label="Identifier">{match.identifier}<small>{match.viable ? "Viable" : "Outside threshold"}</small></td><td data-label="Catalog">{match.catalogs.join(" + ")}</td><td data-label="Separation" className="numeric">{fmt(match.separation_arcsec)}″</td><td data-label="Acceptance" className="numeric">{fmt(match.acceptance_radius_arcsec)}″</td><td data-label="Nature">{match.classification ?? "Unknown"}</td><td data-label="Judgment"><JudgmentControls target={match.id} current={optimisticJudgments[match.id] ?? storedJudgments.get(match.id)} pending={feedback.isPending && feedback.variables?.target === match.id} onSelect={(judgment) => feedback.mutate({ target: match.id, judgment })} />{item.resolution?.status === "ambiguous" && match.viable && (pendingResolution === match.id ? <div className="inline-confirm" role="group" aria-label={`Confirm ${match.identifier} as counterpart`}><span>Create a new revision with this match?</span><button type="button" disabled={resolve.isPending} onClick={() => resolve.mutate(match.id)}>{resolve.isPending ? "Creating revision…" : "Confirm selection"}</button><button type="button" disabled={resolve.isPending} onClick={() => setPendingResolution(undefined)}>Cancel</button></div> : <button className="select-counterpart" type="button" onClick={() => setPendingResolution(match.id)}>Select counterpart</button>)}</td></tr>)}</tbody></table></div>
+            <HorizontalScroll label="Counterpart hypotheses"><table className="counterpart-table"><thead><tr><th>Identifier</th><th>Catalog</th><th>Separation</th><th>Acceptance</th><th>Nature</th><th>Judgment</th></tr></thead><tbody>{item.resolution?.matches.map((match) => <tr key={match.id} className={match.id === item.resolution?.selected_id ? "is-selected" : ""} onPointerEnter={() => setHighlightedCounterpart(match.id)} onPointerLeave={() => setHighlightedCounterpart(undefined)} onFocus={() => setHighlightedCounterpart(match.id)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setHighlightedCounterpart(undefined); }}><td data-label="Identifier">{match.identifier}<small>{match.viable ? "Viable" : "Outside threshold"}</small></td><td data-label="Catalog">{match.catalogs.join(" + ")}</td><td data-label="Separation" className="numeric">{fmt(match.separation_arcsec)}″</td><td data-label="Acceptance" className="numeric">{fmt(match.acceptance_radius_arcsec)}″</td><td data-label="Nature">{match.classification ?? "Unknown"}</td><td data-label="Judgment"><JudgmentControls target={match.id} current={optimisticJudgments[match.id] ?? storedJudgments.get(match.id)} pending={feedback.isPending && feedback.variables?.target === match.id} onSelect={(judgment) => feedback.mutate({ target: match.id, label: match.identifier, judgment })} />{item.resolution?.status === "ambiguous" && match.viable && (pendingResolution === match.id ? <div className="inline-confirm" role="group" aria-label={`Confirm ${match.identifier} as counterpart`}><span>Create a new revision with this match?</span><button type="button" disabled={resolve.isPending} onClick={() => resolve.mutate(match.id)}>{resolve.isPending ? "Creating revision…" : "Confirm selection"}</button><button type="button" disabled={resolve.isPending} onClick={() => setPendingResolution(undefined)}>Cancel</button></div> : <button className="select-counterpart" type="button" onClick={() => setPendingResolution(match.id)}>Select counterpart</button>)}</td></tr>)}</tbody></table></HorizontalScroll>
           </div>}
           {item.resolution?.matches.length === 0 && <p className="terminal-empty">No viable catalog counterpart was found inside the acquisition radius.</p>}
         </section>
@@ -120,17 +123,17 @@ export function DossierPage() {
           <h2 id="findings-heading">Findings</h2>
           <div className="findings-narrative">{item.dossier.summary.map((sentence) => <p id={sentence.id} key={sentence.id}>{sentence.text}{citationMarkers(sentence.evidence_refs)}</p>)}</div>
           {(item.dossier.suggested_followup?.length ?? 0) > 0 && <div className="follow-up"><em>Recommended follow-up:</em><div>{item.dossier.suggested_followup?.map((suggestion) => <p id={suggestion.id} key={suggestion.id}>{suggestion.text}{citationMarkers(suggestion.evidence_refs)}</p>)}</div></div>}
-          {findings.length > 0 && <div className="rule-findings">{findings.map((finding) => <article key={finding.id}><span className={`finding-severity finding-severity--${finding.severity}`}>{finding.severity}</span><h3>{finding.title}</h3><p>{finding.explanation}{citationMarkers(finding.evidence_refs)}</p><JudgmentControls target={finding.id} current={optimisticJudgments[finding.id] ?? storedJudgments.get(finding.id)} pending={feedback.isPending && feedback.variables?.target === finding.id} onSelect={(judgment) => feedback.mutate({ target: finding.id, judgment })} /></article>)}</div>}
+          {findings.length > 0 && <div className="rule-findings">{findings.map((finding) => <article key={finding.id}><span className={`finding-severity finding-severity--${finding.severity}`}>{finding.severity}</span><h3>{finding.title}</h3><p>{finding.explanation}{citationMarkers(finding.evidence_refs)}</p><JudgmentControls target={finding.id} current={optimisticJudgments[finding.id] ?? storedJudgments.get(finding.id)} pending={feedback.isPending && feedback.variables?.target === finding.id} onSelect={(judgment) => feedback.mutate({ target: finding.id, label: finding.title, judgment })} /></article>)}</div>}
           {(item.dossier.open_questions?.length ?? 0) > 0 && <details className="open-questions"><summary>Open questions ({item.dossier.open_questions?.length})</summary><ol>{item.dossier.open_questions?.map((question) => <li id={question.id} key={question.id}>{question.text}{citationMarkers(question.evidence_refs)}</li>)}</ol></details>}
         </section>
 
         <section id="evidence-ledger" className="dossier-section evidence-ledger" aria-labelledby="evidence-ledger-heading">
           <div className="section-kicker"><div><h2 id="evidence-ledger-heading">Evidence ledger</h2><small aria-live="polite">{visibleEvidence.length} of {evidenceRecords.length} records</small></div><div className="ledger-search"><Search aria-hidden="true" /><label><span className="sr-only">Search evidence ledger</span><input value={evidenceSearch} onChange={(event) => setEvidenceSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setEvidenceSearch(""); }} placeholder="Search ledger" /></label>{evidenceSearch && <button type="button" onClick={() => setEvidenceSearch("")} aria-label="Clear evidence search"><X aria-hidden="true" /></button>}</div></div>
-          <div className="terminal-table-scroll"><table><thead><tr><th>Time (UTC)</th><th>Event</th><th>Details</th><th>Verdict</th></tr></thead><tbody>{visibleEvidence.map((record) => {
+          <HorizontalScroll label="Evidence ledger"><table><thead><tr><th>Time (UTC)</th><th>Event</th><th>Details</th><th>Verdict</th></tr></thead><tbody>{visibleEvidence.map((record) => {
             const associatedFinding = findings.find((finding) => finding.id === record.id);
             const recordVerdict = associatedFinding && associatedFinding.severity !== "info" ? "Unresolved" : "Supported";
             return <tr key={record.id}><td data-label="Time">{utc(record.retrieved_at)}</td><td data-label="Event"><button type="button" onClick={() => setSelectedEvidence(record)} aria-label={`Open evidence ${record.title}`}>{record.title}</button></td><td data-label="Details">{record.source} · {record.release ?? "release not supplied"}{record.unit ? ` · ${record.unit}` : ""}</td><td data-label="Verdict"><span className={`verdict verdict--${recordVerdict.toLowerCase()}`}>{recordVerdict}</span></td></tr>;
-          })}</tbody></table></div>
+          })}</tbody></table></HorizontalScroll>
           {visibleEvidence.length === 0 && <div className="terminal-empty"><strong>No evidence records match “{evidenceSearch}”</strong><span>Search source names, record titles, or evidence kinds.</span><button type="button" onClick={() => setEvidenceSearch("")}>Clear search</button></div>}
           {(feedbackHistory.data?.length ?? 0) > 0 && <details className="feedback-register"><summary>Local feedback history ({feedbackHistory.data?.length})</summary><ol>{feedbackHistory.data?.map((entry) => <li key={entry.id}><strong>{entry.judgment}</strong><span>{entry.target_id}</span><time dateTime={entry.created_at}>{utc(entry.created_at)}</time>{entry.note && <p>{entry.note}</p>}</li>)}</ol></details>}
         </section>
