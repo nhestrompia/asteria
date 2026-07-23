@@ -29,6 +29,7 @@ describe("investigation index", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("launches a cached candidate from the work queue", async () => {
+    const user = userEvent.setup();
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify([candidate]), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ items: [], total: 0, page: 1, page_size: 25 }), { status: 200 }))
@@ -41,7 +42,9 @@ describe("investigation index", () => {
     expect(screen.getByText("Verdict breakdown")).toBeVisible();
     expect(screen.getByText("Notes on verdicts")).toBeVisible();
     expect(screen.getByText("Run settings")).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: /investigate ztf23demo001/i }));
+    await user.keyboard("/");
+    expect(screen.getByRole("textbox", { name: /search candidates/i })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: /investigate ztf23demo001/i }));
 
     expect(fetchMock).toHaveBeenLastCalledWith(
       "/api/investigations",

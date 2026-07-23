@@ -7,6 +7,7 @@ type Props = {
   candidate: Candidate;
   matches: Match[];
   selectedId?: string | null;
+  highlightedId?: string;
 };
 
 const CENTER_X = 360;
@@ -40,7 +41,7 @@ function starsFor(value: string) {
   }));
 }
 
-export function CounterpartField({ candidate, matches, selectedId }: Props) {
+export function CounterpartField({ candidate, matches, selectedId, highlightedId }: Props) {
   const stars = starsFor(candidate.source_id);
   return (
     <figure className="finder-chart">
@@ -67,7 +68,7 @@ export function CounterpartField({ candidate, matches, selectedId }: Props) {
           const sourceClass = match.catalogs.some((catalog) => catalog.toLowerCase().includes("simbad")) ? "is-simbad" : "is-gaia";
           const labelX = point.x + 15;
           const labelY = point.y + (index % 2 === 0 ? -8 : 20);
-          return <g key={match.id} className={`finder-match ${sourceClass} ${match.viable ? "is-viable" : "is-outside"} ${selected ? "is-selected" : ""}`}>
+          return <g key={match.id} className={`finder-match ${sourceClass} ${match.viable ? "is-viable" : "is-outside"} ${selected ? "is-selected" : ""} ${highlightedId === match.id ? "is-highlighted" : ""}`}>
             <circle cx={point.x} cy={point.y} r="8" /><circle cx={point.x} cy={point.y} r="2.25" />
             <text x={labelX} y={labelY}>{match.catalogs[0] ?? "Catalog"}</text>
             <text className="finder-separation" x={labelX} y={labelY + 15}>{match.separation_arcsec?.toFixed(2) ?? "—"}″</text>

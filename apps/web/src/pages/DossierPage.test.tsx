@@ -24,7 +24,23 @@ const investigation = {
 afterEach(() => vi.unstubAllGlobals());
 
 it("opens cited evidence without leaving the dossier", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(investigation), { status: 200 })));
+  const feedback = {
+    id: "feedback:1",
+    investigation_id: investigation.id,
+    target_id: "counterpart:a",
+    judgment: "support",
+    reviewer: "local",
+    created_at: "2023-01-01T00:01:00Z",
+  };
+  const fetchMock = vi.fn().mockImplementation((_input: string | URL | Request, init?: RequestInit) => (
+    init?.method === "POST"
+      ? Promise.resolve(new Response(JSON.stringify(feedback), { status: 200 }))
+      : Promise.resolve(new Response(JSON.stringify(
+          String(_input).endsWith("/feedback") ? [] : investigation,
+        ), { status: 200 }))
+  ));
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={["/investigations/investigation:1"]}>
@@ -40,7 +56,16 @@ it("opens cited evidence without leaving the dossier", async () => {
   expect(screen.getByRole("heading", { name: "Related literature" })).toBeVisible();
   const findings = document.querySelector("#findings");
   expect(findings).not.toBeNull();
-  await userEvent.click(within(findings as HTMLElement).getByRole("button", { name: /open evidence candidate coordinates/i }));
+  await user.click(within(findings as HTMLElement).getByRole("button", { name: /open evidence candidate coordinates/i }));
   expect(screen.getByRole("heading", { name: "Candidate coordinates" })).toBeVisible();
   expect(screen.getByText("Fink fixture")).toBeVisible();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("heading", { name: "Candidate coordinates" })).not.toBeInTheDocument();
+
+  const counterpartRow = document.querySelector(".counterpart-table tbody tr");
+  expect(counterpartRow).not.toBeNull();
+  const support = within(counterpartRow as HTMLElement).getByRole("button", { name: "Support" });
+  await user.click(support);
+  expect(support).toHaveAttribute("aria-pressed", "true");
+  expect(await screen.findByRole("status")).toHaveTextContent("Support recorded for counterpart:a");
 });
